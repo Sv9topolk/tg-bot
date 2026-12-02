@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html
 import logging
+import re
 from typing import Optional
 
 from aiogram import F, Router
@@ -99,9 +100,11 @@ def answer_view(
 def result_view(quiz: QuizData, score: int) -> str:
     total = len(quiz.questions)
     pct = percent(score, total)
+    # **текст** в вердиктах → полужирный (после html.escape звёздочки не тронуты)
+    verdict = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", esc(pick_verdict(quiz, pct)))
     return (
         f"🏁 <b>Правильных ответов: {score} из {total}</b>\n\n"
-        f"{esc(pick_verdict(quiz, pct))}"
+        f"{verdict}"
     )
 
 

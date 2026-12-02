@@ -9,6 +9,8 @@ Verifies:
      allowed edits applied to the source before comparison.
   4. Telegram message length: question caption < 1024, answer message < 4096.
   5. Per-question image files exist in assets/ (Вопрос_<id>.jpg).
+  6. Final promo block: every result verdict contains the source text after
+     the «ВАЖНО» marker; '**' bold markers are balanced.
 
 Run:  .venv/Scripts/python.exe -I scripts/check_quiz.py
 """
@@ -86,6 +88,21 @@ def main() -> int:
         cursor = r["max_percent"] + 1
     if cursor != 101:
         errors.append(f"results: coverage ends at {cursor - 1}, not 100")
+
+    # --- final promo block vs the source text after the «ВАЖНО» marker ---
+    marker = src.find("ВАЖНО")
+    if marker == -1:
+        errors.append("source: no 'ВАЖНО' final-block marker")
+    else:
+        colon = src.find(":", marker)
+        final_block = norm(src[colon + 1 :]) if colon != -1 else ""
+        if not final_block:
+            errors.append("source: empty final block after 'ВАЖНО'")
+        for i, r in enumerate(results):
+            if r["text"].count("**") % 2 != 0:
+                errors.append(f"results[{i}]: unbalanced '**' bold markers")
+            if final_block and final_block not in norm(r["text"].replace("**", "")):
+                errors.append(f"results[{i}]: final promo block missing or outdated")
 
     # --- verbatim transfer ---
     for q in questions:
