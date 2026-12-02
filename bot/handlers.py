@@ -12,7 +12,7 @@ from typing import Optional
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, InaccessibleMessage, Message
+from aiogram.types import CallbackQuery, FSInputFile, InaccessibleMessage, Message
 
 from bot.callbacks import AnswerCallback, NextCallback, StartCallback, try_unpack
 from bot.keyboards import (
@@ -24,6 +24,7 @@ from bot.keyboards import (
 )
 from bot.quiz import (
     QuizData,
+    image_path,
     is_correct,
     percent,
     pick_verdict,
@@ -104,14 +105,6 @@ def result_view(quiz: QuizData, score: int) -> str:
     )
 
 
-async def _edit_message(message: Message, text: str, reply_markup) -> None:
-    """Редактирование с проглатыванием «message is not modified» / «too old» и т.п."""
-    try:
-        await message.edit_text(text, reply_markup=reply_markup)
-    except TelegramBadRequest as e:
-        logger.warning("edit_text не выполнен: %s", e.message)
-
-
 async def _remove_keyboard(message: Message) -> None:
     try:
         await message.edit_reply_markup(reply_markup=None)
@@ -121,7 +114,11 @@ async def _remove_keyboard(message: Message) -> None:
 
 async def _send_question(message: Message, quiz: QuizData, idx: int, score: int) -> None:
     text, perm = question_view(quiz, idx, score)
-    await message.answer(text, reply_markup=answer_keyboard(perm, idx, score))
+    await message.answer_photo(
+        FSInputFile(image_path(quiz.questions[idx])),
+        caption=text,
+        reply_markup=answer_keyboard(perm, idx, score),
+    )
 
 
 # --- /start ------------------------------------------------------------
@@ -161,12 +158,21 @@ async def on_answer(cb: CallbackQuery, callback_data: AnswerCallback, quiz: Quiz
     if message is None or not validate_answer(quiz, q, o, s):
         await cb.answer(STALE_NOTICE)
         return
+    # Снимаем кнопки с вопроса-фото. Повторное нажатие кнопки уже отвеченного
+    # вопроса даст «message is not modified» — выходим без дубля ответа.
+    try:
+        await message.edit_reply_markup(reply_markup=None)
+    except TelegramBadRequest as e:
+        if "message is not modified" in e.message:
+            await cb.answer()
+            return
+        logger.warning("edit_reply_markup не выполнен: %s", e.message)
     await cb.answer()
     correct = is_correct(quiz.questions[q], o)
     new_score = s + int(correct)
     text = answer_view(quiz, q, o, correct)
     last_answered = q + 1 == len(quiz.questions)
-    await _edit_message(message, text, next_keyboard(q + 1, new_score, result=last_answered))
+    await message.answer(text, reply_markup=next_keyboard(q + 1, new_score, result=last_answered))
 
 
 # --- callback «n:q:s»: далее / к итогу ---------------------------------

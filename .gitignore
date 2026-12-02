@@ -1,4 +1,5 @@
 .env
+render.txt
 .venv/
 __pycache__/
 .pytest_cache/

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DEFAULT_QUIZ_PATH = Path(__file__).resolve().parents[1] / "data" / "quiz.json"
+ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets"
 
 EXPECTED_QUESTIONS = 12
 MIN_OPTIONS = 2
@@ -42,6 +43,11 @@ class ResultBand:
 class QuizData:
     questions: tuple[Question, ...]
     results: tuple[ResultBand, ...]
+
+
+def image_path(question: Question) -> Path:
+    """Картинка вопроса: assets/Вопрос_<id>.jpg (наличие проверяется при загрузке)."""
+    return ASSETS_DIR / f"Вопрос_{question.id}.jpg"
 
 
 def load_quiz(path: Path = DEFAULT_QUIZ_PATH) -> QuizData:
@@ -125,6 +131,8 @@ def _validate(quiz: QuizData) -> list[str]:
             errors.append(f"вопрос {q.id}: пустое пояснение")
         if any(not o.strip() for o in q.options):
             errors.append(f"вопрос {q.id}: есть пустой вариант ответа")
+        if not image_path(q).is_file():
+            errors.append(f"вопрос {q.id}: нет файла картинки {image_path(q).name} в {ASSETS_DIR}")
 
     if not quiz.results:
         errors.append("секция results пуста")

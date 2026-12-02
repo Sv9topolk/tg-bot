@@ -7,7 +7,8 @@ Verifies:
   3. Verbatim transfer: every question text, option and explanation must be
      found in the source (whitespace-normalized), with only the explicitly
      allowed edits applied to the source before comparison.
-  4. Telegram message length: worst-case question and answer messages < 4096.
+  4. Telegram message length: question caption < 1024, answer message < 4096.
+  5. Per-question image files exist in assets/ (Вопрос_<id>.jpg).
 
 Run:  .venv/Scripts/python.exe -I scripts/check_quiz.py
 """
@@ -50,16 +51,8 @@ def main() -> int:
 
     # Allowed edits from the spec, applied to the source before comparison.
     editable = src
-    editable = editable.replace("построениек", "построение")            # Q3 typo
-    editable = editable.replace(                                        # Q7 hidden answer
-        "Ответ: это игра, которая", "Ответ: Пуэрто-Рико — это игра, которая"
-    )
-    editable = editable.replace("s d'Or:", "As d'Or:")                  # Q8 award name
-    editable = editable.replace(                                        # Q8 phrase removal
-        "Подробнее у меня расписано по каждому варианту. Сюда не прописываю.", ""
-    )
-    editable = editable.replace(                                        # Q8 phrase removal (per user)
-        "У остальных игр награды не во всех премиях.", ""
+    editable = editable.replace(                                        # Q3 missing opening quote
+        "Орлеан» сделал", "«Орлеан» сделал"
     )
     editable = editable.replace("Ответ: ", "")                          # Q1-12: drop answer lines
 
@@ -126,17 +119,25 @@ def main() -> int:
     max_a = max(answer_len(i) for i in range(len(questions)))
     worst_q = max(range(len(questions)), key=question_len)
     worst_a = max(range(len(questions)), key=answer_len)
-    print(f"[4] Max question message: {max_q} chars (Q{worst_q + 1})")
+    print(f"[4] Max question caption: {max_q} chars (Q{worst_q + 1})")
     print(f"[4] Max answer message:   {max_a} chars (Q{worst_a + 1})")
-    if max(max_q, max_a) >= 4096:
-        errors.append("message longer than 4096 chars")
+    if max_q >= 1024:
+        errors.append(f"question caption longer than 1024 chars ({max_q})")
+    if max_a >= 4096:
+        errors.append(f"answer message longer than 4096 chars ({max_a})")
+
+    # --- images ---
+    for q in questions:
+        img = ROOT / "assets" / f"Вопрос_{q['id']}.jpg"
+        if not img.is_file():
+            errors.append(f"Q{q['id']}: нет картинки {img.name}")
 
     if errors:
         print("\nERRORS:")
         for e in errors:
             print(f"  - {e}")
         return 1
-    print("\nOK: schema, verbatim transfer and length limits.")
+    print("\nOK: schema, verbatim transfer, length limits and images.")
     return 0
 
 
